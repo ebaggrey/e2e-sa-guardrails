@@ -1,1 +1,1 @@
-e2e-scope
+e2e-test
