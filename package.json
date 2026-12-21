@@ -8,11 +8,15 @@
     "vscode": "^1.150.0"
   },
   "categories": [
+    "Snippets",
+    "Linters",
     "Other"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "main": "./dist/extension.js",
-   "contributes": {
+  "contributes": {
     "commands": [
       {
         "command": "e2e-sa.scaffoldProject",
@@ -25,6 +29,18 @@
       {
         "command": "e2e-sa.showVersion",
         "title": "E2E-SA: Show Constitution Version"
+      },
+      {
+        "command": "e2e-sa.enterLicense",
+        "title": "E2E-SA: Enter License Key"
+      },
+      {
+        "command": "e2e-sa.installProTools",
+        "title": "E2E-SA: Install Pro Tools"
+      },
+      {
+        "command": "e2e-sa.clearLicenseCache",
+        "title": "E2E-SA: Clear License Cache"
       }
     ],
     "snippets": [
@@ -32,7 +48,17 @@
         "language": "markdown",
         "path": "./src/resources/snippets/markdown.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "E2E-SA Guardrails",
+      "properties": {
+        "e2e-sa.licenseKey": {
+          "type": "string",
+          "default": "",
+          "description": "Your E2E-SA Guardrails Pro or Enterprise license key"
+        }
+      }
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run package",
@@ -65,8 +91,7 @@
     "serialize-javascript": "^7.0.6"
   },
   "repository": {
-  "type": "git",
-  "url": "https://github.com/eabaggrey/e2e-sa-guardrails.git"
-}
-  
+    "type": "git",
+    "url": "https://github.com/ebaggrey/e2e-sa-guardrails.git"
+  }
 }
