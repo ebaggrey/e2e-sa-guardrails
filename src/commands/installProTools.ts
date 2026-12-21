@@ -17,7 +17,6 @@ export async function installProTools(context: vscode.ExtensionContext, featureG
   const root = folders[0].uri.fsPath;
   const resources = path.join(context.extensionPath, 'src', 'resources');
 
-  // Copy the Pro assets (placeholder paths for now — will be populated in later steps)
   const proAgentsDir = path.join(root, '.github', 'agents');
   fs.mkdirSync(proAgentsDir, { recursive: true });
 
