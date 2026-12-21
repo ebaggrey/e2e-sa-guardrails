@@ -25,7 +25,7 @@ export class LicenseService {
     await this.context.globalState.update(CACHE_KEY, cache);
   }
  
-  
+  //clean up
   private async callApi(key: string): Promise<LicenseValidationResponse> {
     const body: LicenseValidationRequest = {
       licenseKey: key,
