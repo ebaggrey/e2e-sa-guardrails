@@ -34,9 +34,9 @@ __export(extension_exports, {
   deactivate: () => deactivate
 });
 module.exports = __toCommonJS(extension_exports);
-var vscode4 = __toESM(require("vscode"));
-var fs4 = __toESM(require("fs"));
-var path4 = __toESM(require("path"));
+var vscode7 = __toESM(require("vscode"));
+var fs5 = __toESM(require("fs"));
+var path5 = __toESM(require("path"));
 
 // src/commands/scaffoldProject.ts
 var vscode = __toESM(require("vscode"));
@@ -111,21 +111,219 @@ async function showVersion() {
   }
 }
 
+// src/licensing/licenseValidator.ts
+var crypto = __toESM(require("crypto"));
+var os = __toESM(require("os"));
+var CACHE_KEY = "e2e-sa.license.cache";
+var VALID_TTL_MS = 24 * 60 * 60 * 1e3;
+var INVALID_TTL_MS = 60 * 60 * 1e3;
+var OFFLINE_GRACE_MS = 72 * 60 * 60 * 1e3;
+var API_URL = "https://api.e2e-sa-guardrails.dev/v1/license/validate";
+var LicenseService = class {
+  constructor(context) {
+    this.context = context;
+  }
+  context;
+  getMachineId() {
+    const raw = `${os.hostname()}|${os.platform()}|${os.arch()}`;
+    return crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16);
+  }
+  getStoredCache() {
+    return this.context.globalState.get(CACHE_KEY);
+  }
+  async setStoredCache(cache) {
+    await this.context.globalState.update(CACHE_KEY, cache);
+  }
+  async callApi(key) {
+    const body = {
+      licenseKey: key,
+      extensionVersion: this.context.extension.packageJSON.version,
+      machineId: this.getMachineId()
+    };
+    const controller = new AbortController();
+    const timeout = new Promise(
+      (_, reject) => setTimeout(() => {
+        controller.abort();
+        reject(new Error("timeout"));
+      }, 2e3)
+    );
+    const request = fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    }).then(async (res) => {
+      if (!res.ok) {
+        return {
+          valid: false,
+          tier: "free",
+          reason: "invalid_key"
+        };
+      }
+      return await res.json();
+    });
+    try {
+      return await Promise.race([request, timeout]);
+    } catch {
+      throw new Error("offline");
+    }
+  }
+  async validate(key) {
+    if (!key) {
+      return { valid: false, tier: "free", reason: "invalid_key" };
+    }
+    try {
+      const result = await this.callApi(key);
+      const now = Date.now();
+      const ttl = result.valid ? VALID_TTL_MS : INVALID_TTL_MS;
+      await this.setStoredCache({
+        response: result,
+        cachedAt: now,
+        expiresAt: now + ttl
+      });
+      return result;
+    } catch {
+      const cached = this.getStoredCache();
+      if (cached && Date.now() - cached.cachedAt < OFFLINE_GRACE_MS) {
+        return cached.response;
+      }
+      return { valid: false, tier: "free", reason: "invalid_key" };
+    }
+  }
+  getCurrentTier() {
+    const cached = this.getStoredCache();
+    if (!cached) {
+      return "free";
+    }
+    if (cached.response.valid && Date.now() < cached.expiresAt) {
+      return cached.response.tier;
+    }
+    return "free";
+  }
+  getCachedResponse() {
+    return this.getStoredCache()?.response;
+  }
+  async clearCache() {
+    await this.context.globalState.update(CACHE_KEY, void 0);
+  }
+};
+
+// src/commands/enterLicense.ts
+var vscode4 = __toESM(require("vscode"));
+var outputChannel;
+async function enterLicense(licenseService) {
+  if (!outputChannel) {
+    outputChannel = vscode4.window.createOutputChannel("E2E-SA License");
+  }
+  outputChannel.show(true);
+  outputChannel.appendLine("enterLicense invoked");
+  const key = await vscode4.window.showInputBox({
+    prompt: "Enter your E2E-SA Guardrails license key",
+    placeHolder: "E2ESA-XXXX-XXXX-XXXX",
+    ignoreFocusOut: true,
+    validateInput: (value) => value ? void 0 : "License key cannot be empty"
+  });
+  outputChannel.appendLine(`input result = ${key ?? "(undefined)"}`);
+  console.log("E2E-SA: input result =", key);
+  if (!key) {
+    console.log("E2E-SA: input was empty or cancelled");
+    return;
+  }
+  const result = await licenseService.validate(key);
+  console.log("E2E-SA: validate result =", result);
+  outputChannel.appendLine(`validate result = ${JSON.stringify(result)}`);
+  if (result.valid) {
+    await vscode4.workspace.getConfiguration("e2e-sa").update("licenseKey", key, vscode4.ConfigurationTarget.Global);
+    vscode4.window.showInformationMessage(
+      `E2E-SA: ${result.tier.toUpperCase()} license activated.`
+    );
+  } else {
+    vscode4.window.showWarningMessage(
+      `E2E-SA: License invalid (${result.reason ?? "unknown"}).`
+    );
+  }
+}
+
+// src/commands/installProTools.ts
+var vscode5 = __toESM(require("vscode"));
+var fs4 = __toESM(require("fs"));
+var path4 = __toESM(require("path"));
+async function installProTools(context, featureGate) {
+  if (!featureGate.requireFeature("knowledge-manager")) {
+    return;
+  }
+  const folders = vscode5.workspace.workspaceFolders;
+  if (!folders) {
+    vscode5.window.showErrorMessage("E2E-SA: No workspace folder open.");
+    return;
+  }
+  const root = folders[0].uri.fsPath;
+  const resources = path4.join(context.extensionPath, "src", "resources");
+  const proAgentsDir = path4.join(root, ".github", "agents");
+  fs4.mkdirSync(proAgentsDir, { recursive: true });
+  const kmSource = path4.join(resources, "config", "knowledge-manager.agent.md");
+  const kmTarget = path4.join(proAgentsDir, "knowledge-manager.agent.md");
+  if (fs4.existsSync(kmSource)) {
+    fs4.copyFileSync(kmSource, kmTarget);
+    vscode5.window.showInformationMessage("E2E-SA: Pro tools installed (Knowledge Manager agent).");
+  } else {
+    vscode5.window.showInformationMessage("E2E-SA: Pro license active. Pro tools will be installed in a later step.");
+  }
+}
+
+// src/licensing/featureGate.ts
+var vscode6 = __toESM(require("vscode"));
+var FEATURE_TIERS = {
+  "knowledge-manager": "pro",
+  "contract-diff": "pro",
+  "slice-registry": "pro",
+  "adr-analyzers": "pro",
+  "audit-trail": "enterprise",
+  "sso": "enterprise"
+};
+var TIER_RANK = {
+  free: 0,
+  pro: 1,
+  enterprise: 2
+};
+var FeatureGate = class {
+  constructor(licenseService) {
+    this.licenseService = licenseService;
+  }
+  licenseService;
+  isEnabled(feature) {
+    const requiredTier = FEATURE_TIERS[feature] ?? "pro";
+    const currentTier = this.licenseService.getCurrentTier();
+    return TIER_RANK[currentTier] >= TIER_RANK[requiredTier];
+  }
+  requireFeature(feature) {
+    if (this.isEnabled(feature)) {
+      return true;
+    }
+    vscode6.window.showWarningMessage(
+      `E2E-SA: "${feature}" requires a Pro or Enterprise license. Run "E2E-SA: Enter License Key" to activate.`
+    );
+    return false;
+  }
+};
+
 // src/extension.ts
 function activate(context) {
   console.log("E2E-SA Guardrails extension activated.");
-  const statusBar = vscode4.window.createStatusBarItem(vscode4.StatusBarAlignment.Left, 100);
+  const licenseService = new LicenseService(context);
+  const featureGate = new FeatureGate(licenseService);
+  const statusBar = vscode7.window.createStatusBarItem(vscode7.StatusBarAlignment.Left, 100);
   statusBar.command = "e2e-sa.showVersion";
   context.subscriptions.push(statusBar);
   const updateStatusBar = () => {
-    const folders = vscode4.workspace.workspaceFolders;
+    const folders = vscode7.workspace.workspaceFolders;
     if (!folders) {
       statusBar.hide();
       return;
     }
-    const constitutionPath = path4.join(folders[0].uri.fsPath, "constitution.md");
-    if (fs4.existsSync(constitutionPath)) {
-      const firstLine = fs4.readFileSync(constitutionPath, "utf8").split("\n")[0];
+    const constitutionPath = path5.join(folders[0].uri.fsPath, "constitution.md");
+    if (fs5.existsSync(constitutionPath)) {
+      const firstLine = fs5.readFileSync(constitutionPath, "utf8").split("\n")[0];
       const match = firstLine.match(/# Constitution (v\d+)/);
       if (match) {
         statusBar.text = `$(shield) E2E-SA ${match[1]}`;
@@ -137,21 +335,27 @@ function activate(context) {
     statusBar.show();
   };
   updateStatusBar();
-  vscode4.workspace.onDidSaveTextDocument((doc) => {
+  vscode7.workspace.onDidSaveTextDocument((doc) => {
     if (doc.fileName.endsWith("constitution.md")) {
       updateStatusBar();
     }
   });
-  vscode4.workspace.onDidChangeWorkspaceFolders(() => {
+  vscode7.workspace.onDidChangeWorkspaceFolders(() => {
     updateStatusBar();
   });
   context.subscriptions.push(
-    vscode4.commands.registerCommand("e2e-sa.refreshStatusBar", () => updateStatusBar())
+    vscode7.commands.registerCommand("e2e-sa.refreshStatusBar", () => updateStatusBar())
   );
   context.subscriptions.push(
-    vscode4.commands.registerCommand("e2e-sa.scaffoldProject", () => scaffoldProject(context)),
-    vscode4.commands.registerCommand("e2e-sa.initConstitution", () => initConstitution(context)),
-    vscode4.commands.registerCommand("e2e-sa.showVersion", () => showVersion())
+    vscode7.commands.registerCommand("e2e-sa.clearLicenseCache", async () => {
+      await licenseService.clearCache();
+      vscode7.window.showInformationMessage("E2E-SA: license cache cleared.");
+    }),
+    vscode7.commands.registerCommand("e2e-sa.scaffoldProject", () => scaffoldProject(context)),
+    vscode7.commands.registerCommand("e2e-sa.initConstitution", () => initConstitution(context)),
+    vscode7.commands.registerCommand("e2e-sa.showVersion", () => showVersion()),
+    vscode7.commands.registerCommand("e2e-sa.enterLicense", () => enterLicense(licenseService)),
+    vscode7.commands.registerCommand("e2e-sa.installProTools", () => installProTools(context, featureGate))
   );
 }
 function deactivate() {
