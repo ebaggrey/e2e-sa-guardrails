@@ -305,6 +305,17 @@ async function installProTools(context, featureGate) {
   } else {
     vscode5.window.showInformationMessage("E2E-SA: Pro license active, but no Pro resources were found.");
   }
+  const registryTarget = path4.join(root, "slices.json");
+  const registrySource = path4.join(resources, "templates", "slices.json");
+  if (!fs4.existsSync(registryTarget) && fs4.existsSync(registrySource)) {
+    fs4.copyFileSync(registrySource, registryTarget);
+    copied.push("Slice registry template");
+  }
+  const dashboardSource = path4.join(resources, "scripts", "generate-dashboard.sh");
+  if (fs4.existsSync(dashboardSource)) {
+    fs4.copyFileSync(dashboardSource, path4.join(scriptsDir, "generate-dashboard.sh"));
+    copied.push("Dashboard generator");
+  }
 }
 
 // src/licensing/featureGate.ts
