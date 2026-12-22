@@ -68,7 +68,6 @@ export class LicenseService {
  
 
 
-
   async validate(key: string): Promise<LicenseValidationResponse> {
     if (!key) {
       return { valid: false, tier: 'free', reason: 'invalid_key' };
