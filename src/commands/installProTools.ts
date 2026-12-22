@@ -74,4 +74,21 @@ export async function installProTools(context: vscode.ExtensionContext, featureG
   } else {
     vscode.window.showInformationMessage('E2E-SA: Pro license active, but no Pro resources were found.');
   }
+
+  // 4. Slice Registry template (only if slices.json does not already exist)
+  const registryTarget = path.join(root, 'slices.json');
+  const registrySource = path.join(resources, 'templates', 'slices.json');
+  if (!fs.existsSync(registryTarget) && fs.existsSync(registrySource)) {
+    fs.copyFileSync(registrySource, registryTarget);
+    copied.push('Slice registry template');
+  }
+
+  // 5. Dashboard generator script
+  const dashboardSource = path.join(resources, 'scripts', 'generate-dashboard.sh');
+  if (fs.existsSync(dashboardSource)) {
+    fs.copyFileSync(dashboardSource, path.join(scriptsDir, 'generate-dashboard.sh'));
+    copied.push('Dashboard generator');
+  }
+
+
 }
