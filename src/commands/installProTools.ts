@@ -17,16 +17,61 @@ export async function installProTools(context: vscode.ExtensionContext, featureG
   const root = folders[0].uri.fsPath;
   const resources = path.join(context.extensionPath, 'src', 'resources');
 
-  const proAgentsDir = path.join(root, '.github', 'agents');
-  fs.mkdirSync(proAgentsDir, { recursive: true });
+  // Self-sufficiency check: is the workspace scaffolded?
+  const constitutionPath = path.join(root, 'constitution.md');
+  if (!fs.existsSync(constitutionPath)) {
+    const choice = await vscode.window.showWarningMessage(
+      'E2E-SA: This workspace has not been scaffolded yet (constitution.md not found). Pro tools expect the free-tier scaffold to exist.',
+      'Run Scaffold Project first',
+      'Install Pro tools anyway',
+      'Cancel'
+    );
 
+    if (choice === 'Run Scaffold Project first') {
+      await vscode.commands.executeCommand('e2e-sa.scaffoldProject');
+      vscode.window.showInformationMessage(
+        'E2E-SA: scripts copied. Run setup.ps1 to complete the scaffold, then re-run "E2E-SA: Install Pro Tools".'
+      );
+      return;
+    }
+
+    if (choice !== 'Install Pro tools anyway') {
+      return;
+    }
+  }
+
+  const copied: string[] = [];
+
+  // 1. Knowledge Manager agent
+  const agentsDir = path.join(root, '.github', 'agents');
+  fs.mkdirSync(agentsDir, { recursive: true });
   const kmSource = path.join(resources, 'config', 'knowledge-manager.agent.md');
-  const kmTarget = path.join(proAgentsDir, 'knowledge-manager.agent.md');
-
   if (fs.existsSync(kmSource)) {
-    fs.copyFileSync(kmSource, kmTarget);
-    vscode.window.showInformationMessage('E2E-SA: Pro tools installed (Knowledge Manager agent).');
+    fs.copyFileSync(kmSource, path.join(agentsDir, 'knowledge-manager.agent.md'));
+    copied.push('Knowledge Manager agent');
+  }
+
+  // 2. Contract Diff script
+  const scriptsDir = path.join(root, 'scripts');
+  fs.mkdirSync(scriptsDir, { recursive: true });
+  const cdSource = path.join(resources, 'scripts', 'check-contract-diff.sh');
+  if (fs.existsSync(cdSource)) {
+    fs.copyFileSync(cdSource, path.join(scriptsDir, 'check-contract-diff.sh'));
+    copied.push('Contract diff script');
+  }
+
+  // 3. Contract Diff CI workflow
+  const workflowsDir = path.join(root, '.github', 'workflows');
+  fs.mkdirSync(workflowsDir, { recursive: true });
+  const cwSource = path.join(resources, 'config', 'contract-diff-workflow.yml');
+  if (fs.existsSync(cwSource)) {
+    fs.copyFileSync(cwSource, path.join(workflowsDir, 'contract-diff.yml'));
+    copied.push('Contract diff workflow');
+  }
+
+  if (copied.length > 0) {
+    vscode.window.showInformationMessage(`E2E-SA: Pro tools installed (${copied.join(', ')}).`);
   } else {
-    vscode.window.showInformationMessage('E2E-SA: Pro license active. Pro tools will be installed in a later step.');
+    vscode.window.showInformationMessage('E2E-SA: Pro license active, but no Pro resources were found.');
   }
 }
