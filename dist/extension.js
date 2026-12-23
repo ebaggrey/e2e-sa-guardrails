@@ -300,11 +300,6 @@ async function installProTools(context, featureGate) {
     fs4.copyFileSync(cwSource, path4.join(workflowsDir, "contract-diff.yml"));
     copied.push("Contract diff workflow");
   }
-  if (copied.length > 0) {
-    vscode5.window.showInformationMessage(`E2E-SA: Pro tools installed (${copied.join(", ")}).`);
-  } else {
-    vscode5.window.showInformationMessage("E2E-SA: Pro license active, but no Pro resources were found.");
-  }
   const registryTarget = path4.join(root, "slices.json");
   const registrySource = path4.join(resources, "templates", "slices.json");
   if (!fs4.existsSync(registryTarget) && fs4.existsSync(registrySource)) {
@@ -315,6 +310,26 @@ async function installProTools(context, featureGate) {
   if (fs4.existsSync(dashboardSource)) {
     fs4.copyFileSync(dashboardSource, path4.join(scriptsDir, "generate-dashboard.sh"));
     copied.push("Dashboard generator");
+  }
+  const verificationSource = path4.join(resources, "config", "adr-verification.md");
+  if (fs4.existsSync(verificationSource)) {
+    fs4.copyFileSync(verificationSource, path4.join(root, ".github", "ADR_VERIFICATION.md"));
+    copied.push("ADR verification guide");
+  }
+  const eslintRuleSource = path4.join(resources, "config", "eslint-rule-no-plain-state.js");
+  if (fs4.existsSync(eslintRuleSource)) {
+    fs4.copyFileSync(eslintRuleSource, path4.join(scriptsDir, "eslint-rule-no-plain-state.js"));
+    copied.push("ESLint rule");
+  }
+  const roslynSource = path4.join(resources, "config", "roslyn-analyzer-controller-dbcontext.cs");
+  if (fs4.existsSync(roslynSource)) {
+    fs4.copyFileSync(roslynSource, path4.join(scriptsDir, "roslyn-analyzer-controller-dbcontext.cs"));
+    copied.push("Roslyn analyzer");
+  }
+  if (copied.length > 0) {
+    vscode5.window.showInformationMessage(`E2E-SA: Pro tools installed (${copied.join(", ")}).`);
+  } else {
+    vscode5.window.showInformationMessage("E2E-SA: Pro license active, but no Pro resources were found.");
   }
 }
 
