@@ -69,12 +69,6 @@ export async function installProTools(context: vscode.ExtensionContext, featureG
     copied.push('Contract diff workflow');
   }
 
-  if (copied.length > 0) {
-    vscode.window.showInformationMessage(`E2E-SA: Pro tools installed (${copied.join(', ')}).`);
-  } else {
-    vscode.window.showInformationMessage('E2E-SA: Pro license active, but no Pro resources were found.');
-  }
-
   // 4. Slice Registry template (only if slices.json does not already exist)
   const registryTarget = path.join(root, 'slices.json');
   const registrySource = path.join(resources, 'templates', 'slices.json');
@@ -90,5 +84,28 @@ export async function installProTools(context: vscode.ExtensionContext, featureG
     copied.push('Dashboard generator');
   }
 
+  // 6. ADR verification analyzers
+  const verificationSource = path.join(resources, 'config', 'adr-verification.md');
+  if (fs.existsSync(verificationSource)) {
+    fs.copyFileSync(verificationSource, path.join(root, '.github', 'ADR_VERIFICATION.md'));
+    copied.push('ADR verification guide');
+  }
 
+  const eslintRuleSource = path.join(resources, 'config', 'eslint-rule-no-plain-state.js');
+  if (fs.existsSync(eslintRuleSource)) {
+    fs.copyFileSync(eslintRuleSource, path.join(scriptsDir, 'eslint-rule-no-plain-state.js'));
+    copied.push('ESLint rule');
+  }
+
+  const roslynSource = path.join(resources, 'config', 'roslyn-analyzer-controller-dbcontext.cs');
+  if (fs.existsSync(roslynSource)) {
+    fs.copyFileSync(roslynSource, path.join(scriptsDir, 'roslyn-analyzer-controller-dbcontext.cs'));
+    copied.push('Roslyn analyzer');
+  }
+
+  if (copied.length > 0) {
+    vscode.window.showInformationMessage(`E2E-SA: Pro tools installed (${copied.join(', ')}).`);
+  } else {
+    vscode.window.showInformationMessage('E2E-SA: Pro license active, but no Pro resources were found.');
+  }
 }
