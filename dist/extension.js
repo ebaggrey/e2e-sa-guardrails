@@ -114,11 +114,13 @@ async function showVersion() {
 // src/licensing/licenseValidator.ts
 var crypto = __toESM(require("crypto"));
 var os = __toESM(require("os"));
+var import_child_process = require("child_process");
 var CACHE_KEY = "e2e-sa.license.cache";
 var VALID_TTL_MS = 24 * 60 * 60 * 1e3;
 var INVALID_TTL_MS = 60 * 60 * 1e3;
 var OFFLINE_GRACE_MS = 72 * 60 * 60 * 1e3;
-var API_URL = "https://api.e2e-sa-guardrails.dev/v1/license/validate";
+var REQUEST_TIMEOUT_MS = 15e3;
+var API_URL = "https://e2e-sa-license.ebaggrey.workers.dev/v1/license/validate";
 var LicenseService = class {
   constructor(context) {
     this.context = context;
@@ -134,47 +136,105 @@ var LicenseService = class {
   async setStoredCache(cache) {
     await this.context.globalState.update(CACHE_KEY, cache);
   }
+  isWithinOfflineGrace(cached, now) {
+    if (!cached.response.valid || now - cached.cachedAt >= OFFLINE_GRACE_MS) {
+      return false;
+    }
+    if (cached.response.expiresAt) {
+      const licenseExpiry = Date.parse(cached.response.expiresAt);
+      if (!Number.isNaN(licenseExpiry) && now >= licenseExpiry) {
+        return false;
+      }
+    }
+    return true;
+  }
+  sendViaCurl(url, body) {
+    return new Promise((resolve, reject) => {
+      const curlBin = process.platform === "win32" ? "curl.exe" : "curl";
+      const marker = "\n__HTTP_STATUS__:";
+      const child = (0, import_child_process.execFile)(
+        curlBin,
+        [
+          "-4",
+          "-sS",
+          "--max-time",
+          String(Math.ceil(REQUEST_TIMEOUT_MS / 1e3)),
+          "-X",
+          "POST",
+          url,
+          "-H",
+          "Content-Type: application/json",
+          "-H",
+          "Accept: application/json",
+          "-H",
+          "User-Agent: E2E-SA-Guardrails-VSCode",
+          "--data-binary",
+          "@-",
+          "-w",
+          `${marker}%{http_code}`
+        ],
+        { timeout: REQUEST_TIMEOUT_MS + 1e3 },
+        (err, stdout, stderr) => {
+          if (err) {
+            reject(new Error(`curl failed: ${stderr || err.message}`));
+            return;
+          }
+          const idx = stdout.lastIndexOf(marker);
+          if (idx === -1) {
+            reject(new Error("Unexpected response format from curl"));
+            return;
+          }
+          const responseBody = stdout.slice(0, idx);
+          const status = Number(stdout.slice(idx + marker.length).trim());
+          resolve({ status, body: responseBody });
+        }
+      );
+      child.stdin?.write(body);
+      child.stdin?.end();
+    });
+  }
   async callApi(key) {
-    const body = {
+    const payload = {
       licenseKey: key,
       extensionVersion: this.context.extension.packageJSON.version,
       machineId: this.getMachineId()
     };
-    const controller = new AbortController();
-    const timeout = new Promise(
-      (_, reject) => setTimeout(() => {
-        controller.abort();
-        reject(new Error("timeout"));
-      }, 2e3)
+    const { status, body: data } = await this.sendViaCurl(
+      API_URL,
+      JSON.stringify(payload)
     );
-    const request = fetch(API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: controller.signal
-    }).then(async (res) => {
-      if (!res.ok) {
+    if (status >= 200 && status < 300) {
+      try {
+        return JSON.parse(data);
+      } catch {
+        throw new Error("Invalid JSON response from license server");
+      }
+    }
+    if (status === 400 || status === 401 || status === 403 || status === 404) {
+      try {
+        const parsed = JSON.parse(data);
         return {
           valid: false,
           tier: "free",
-          reason: "invalid_key"
+          reason: parsed.reason ?? "invalid_key"
         };
+      } catch {
+        return { valid: false, tier: "free", reason: "invalid_key" };
       }
-      return await res.json();
-    });
-    try {
-      return await Promise.race([request, timeout]);
-    } catch {
-      throw new Error("offline");
     }
+    throw new Error(`Server error HTTP ${status}`);
   }
-  async validate(key) {
+  async validate(key, forceRefresh = false) {
     if (!key) {
       return { valid: false, tier: "free", reason: "invalid_key" };
     }
+    const now = Date.now();
+    const cached = this.getStoredCache();
+    if (!forceRefresh && cached && now < cached.expiresAt) {
+      return cached.response;
+    }
     try {
       const result = await this.callApi(key);
-      const now = Date.now();
       const ttl = result.valid ? VALID_TTL_MS : INVALID_TTL_MS;
       await this.setStoredCache({
         response: result,
@@ -183,8 +243,7 @@ var LicenseService = class {
       });
       return result;
     } catch {
-      const cached = this.getStoredCache();
-      if (cached && Date.now() - cached.cachedAt < OFFLINE_GRACE_MS) {
+      if (cached && this.isWithinOfflineGrace(cached, now)) {
         return cached.response;
       }
       return { valid: false, tier: "free", reason: "invalid_key" };
@@ -195,7 +254,11 @@ var LicenseService = class {
     if (!cached) {
       return "free";
     }
-    if (cached.response.valid && Date.now() < cached.expiresAt) {
+    const now = Date.now();
+    if (cached.response.valid && now < cached.expiresAt) {
+      return cached.response.tier;
+    }
+    if (this.isWithinOfflineGrace(cached, now)) {
       return cached.response.tier;
     }
     return "free";
@@ -224,13 +287,10 @@ async function enterLicense(licenseService) {
     validateInput: (value) => value ? void 0 : "License key cannot be empty"
   });
   outputChannel.appendLine(`input result = ${key ?? "(undefined)"}`);
-  console.log("E2E-SA: input result =", key);
   if (!key) {
-    console.log("E2E-SA: input was empty or cancelled");
     return;
   }
-  const result = await licenseService.validate(key);
-  console.log("E2E-SA: validate result =", result);
+  const result = await licenseService.validate(key, true);
   outputChannel.appendLine(`validate result = ${JSON.stringify(result)}`);
   if (result.valid) {
     await vscode4.workspace.getConfiguration("e2e-sa").update("licenseKey", key, vscode4.ConfigurationTarget.Global);
