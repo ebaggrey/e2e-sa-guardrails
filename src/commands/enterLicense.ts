@@ -18,14 +18,12 @@ export async function enterLicense(licenseService: LicenseService) {
   });
 
   outputChannel.appendLine(`input result = ${key ?? '(undefined)'}`);
- console.log('E2E-SA: input result =', key);
+
   if (!key) {
-     console.log('E2E-SA: input was empty or cancelled');
     return;
   }
 
-  const result = await licenseService.validate(key);
-  console.log('E2E-SA: validate result =', result);
+  const result = await licenseService.validate(key, true);
   outputChannel.appendLine(`validate result = ${JSON.stringify(result)}`);
 
   if (result.valid) {
