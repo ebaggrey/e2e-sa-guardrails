@@ -113,6 +113,10 @@ The extension is a thin VS Code client around three things:
 
 The extension does not run a hosted AI service. There is no token markup, no extra inference bill, and no data sent anywhere except the license validation endpoint.
 
+### License Validation Transport
+
+License validation runs the OS `curl` binary (`curl.exe` on Windows, `curl` on macOS/Linux) with `-4` to force IPv4. This avoids an IPv6 dual-stack hang observed on `*.workers.dev` from the Electron extension host on Windows, and ensures the OS certificate store and proxy settings are used. If `curl` is unavailable, the extension falls back to the last valid cached license (72-hour offline grace) or the free tier.
+
 ## Support
 
 - **Issues:** [GitHub Issues](https://github.com/ebaggrey/e2e-sa-guardrails/issues)
@@ -121,12 +125,12 @@ The extension does not run a hosted AI service. There is no token markup, no ext
 
 ## License
 
-The extension is released under the [MIT License](LICENSE). The E2E-SA methodology and the book series are copyright © 2026 Eb Aggrey. The extension and its bundled resources are operated by **MEA Systems Inc.**
+The extension is released under the [MIT License](LICENSE). The E2E-SA methodology and the book series are copyright © 2026 Eb Aggrey. The extension and its bundled resources are operated by **MEA SYSTEMS INC.**
 
 ## About
 
-**MEA Systems Inc.** builds developer tooling for AI-assisted software development. E2E-SA Guardrails is our flagship extension for the Angular and .NET ecosystem.
+**MEA SYSTEMS INC.** builds developer tooling for AI-assisted software development. E2E-SA Guardrails is our flagship extension for the Angular and .NET ecosystem.
 
 ---
 
-*Operated by MEA Systems Inc. · Copyright © 2026 Eb Aggrey. All rights reserved.*
+*Operated by MEA SYSTEMS INC. · Copyright © 2026 Eb Aggrey. All rights reserved.*
