@@ -3,7 +3,7 @@
   "displayName": "E2E-SA Guardrails",
   "publisher": "e2e-sa",
   "description": "E2E-SA Guardrails: loops, constitution, contracts, and CI guardrails for AI-assisted development",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "engines": {
     "vscode": "^1.150.0"
   },
